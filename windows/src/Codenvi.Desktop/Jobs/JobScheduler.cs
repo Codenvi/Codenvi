@@ -288,7 +288,7 @@ public sealed class JobScheduler(
         var text = session.RollbackNote is { Length: > 0 } note ? $"{note}\n\n{prompt.Text}" : prompt.Text;
         // "default" from the phone falls back to the project's default model/effort (Settings tab).
         var args = ClaudeCli.BuildArguments(!session.Started, session.ClaudeSessionId, session.Name,
-            job.Model ?? project.DefaultModel, job.Effort ?? project.DefaultEffort,
+            job.Model ?? project.DefaultModel ?? LocalProject.FallbackModel, job.Effort ?? project.DefaultEffort ?? LocalProject.FallbackEffort,
             project.PermissionMode, project.AllowedTools, project.MaxTurns);
 
         ResultEvent? result = null;

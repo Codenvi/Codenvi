@@ -41,8 +41,11 @@ public sealed partial class ProjectViewModel : ObservableObject
     public ObservableCollection<string> ActivityLines { get; } = new();
     public ObservableCollection<string> TerminalLines { get; } = new();
     public IReadOnlyList<string> PermissionModes { get; } = ["acceptEdits", "default", "plan", "bypassPermissions"];
-    public IReadOnlyList<string> Models { get; } = ["default", "sonnet", "opus", "haiku", "fable"];
-    public IReadOnlyList<string> Efforts { get; } = ["default", "low", "medium", "high", "xhigh", "max"];
+    /// <summary>Id is the alias passed to `claude --model`; Label (with version) is what the drop-down shows. Matches the server's model_catalog labels.</summary>
+    public sealed record ModelOption(string Id, string Label);
+    public IReadOnlyList<ModelOption> Models { get; } =
+        [new("sonnet", "Sonnet 5.5"), new("opus", "Opus 5.5"), new("haiku", "Haiku 5.5"), new("fable", "Fable 5.2")];
+    public IReadOnlyList<string> Efforts { get; } = ["low", "medium", "high", "xhigh", "max"];
 
     [ObservableProperty] private string _name;
     [ObservableProperty] private string _folderPath;
@@ -77,7 +80,7 @@ public sealed partial class ProjectViewModel : ObservableObject
         Project = p;
         _name = p.Name; _folderPath = p.FolderPath; _devBranch = p.DevBranch; _paused = p.Paused;
         _permissionMode = p.PermissionMode; _allowedTools = p.AllowedTools; _maxTurns = p.MaxTurns; _timeoutMinutes = p.TimeoutMinutes;
-        _defaultModel = p.DefaultModel ?? "default"; _defaultEffort = p.DefaultEffort ?? "default";
+        _defaultModel = p.DefaultModel ?? LocalProject.FallbackModel; _defaultEffort = p.DefaultEffort ?? LocalProject.FallbackEffort;
         _shellScript = p.ShellScript ?? "";
         RefreshStatus();
     }
@@ -296,8 +299,8 @@ public sealed partial class ProjectViewModel : ObservableObject
         Project.AllowedTools = AllowedTools.Trim();
         Project.MaxTurns = Math.Clamp(MaxTurns, 1, 500);
         Project.TimeoutMinutes = Math.Clamp(TimeoutMinutes, 1, 24 * 60);
-        Project.DefaultModel = DefaultModel == "default" ? null : DefaultModel;
-        Project.DefaultEffort = DefaultEffort == "default" ? null : DefaultEffort;
+        Project.DefaultModel = DefaultModel;
+        Project.DefaultEffort = DefaultEffort;
         if (PermissionMode == "bypassPermissions" &&
             !Dialogs.Confirm(_main.Owner, "bypassPermissions",
                 "bypassPermissions lets Claude Code run ANY command on this PC without asking. Only use it for folders you can afford to lose. Continue?",

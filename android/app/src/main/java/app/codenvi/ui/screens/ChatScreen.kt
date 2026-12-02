@@ -272,6 +272,20 @@ fun PromptBar(
         dictation.toggle(value, settings.speechLanguage, { value = it }, { vm.fail(it) }, latest = { value },
             model = WhisperModel.fromId(settings.whisperModel), onNeedModel = { askModel = it })
     }
+    fun send(raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty()) return
+        sending = true
+        dictation.stop()
+        scope.launch {
+            try {
+                onSend(text, model, effort)
+                value = TextFieldValue("")
+            } catch (e: Exception) {
+                vm.fail(app.codenvi.repo.RevokedOrUser.message(e))
+            } finally { sending = false }
+        }
+    }
     val appContext = LocalContext.current.applicationContext
     val whisper = remember { (appContext as CodenviApp).container.whisper }
     val downloading by whisper.download.collectAsStateWithLifecycle()
@@ -312,21 +326,15 @@ fun PromptBar(
             }
             // While a prompt for this session is being answered the Send button spins; tapping it then stops that job.
             FilledIconButton(
-                enabled = if (busy) onStop != null else enabled && !sending && value.text.isNotBlank(),
+                // Also enabled while recording: Send then stops the recording, transcribes it and sends the result.
+                enabled = if (busy) onStop != null else enabled && !sending && !transcribing && (value.text.isNotBlank() || listening),
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = Tokens.Primary, contentColor = Tokens.OnPrimary),
                 onClick = {
                     if (busy) { onStop?.invoke(); return@FilledIconButton }
-                    val text = value.text.trim()
-                    sending = true
-                    dictation.stop()
-                    scope.launch {
-                        try {
-                            onSend(text, model, effort)
-                            value = TextFieldValue("")
-                        } catch (e: Exception) {
-                            vm.fail(app.codenvi.repo.RevokedOrUser.message(e))
-                        } finally { sending = false }
-                    }
+                    if (listening) {
+                        dictation.finish(value, settings.speechLanguage, { value = it }, { vm.fail(it) }, latest = { value },
+                            model = WhisperModel.fromId(settings.whisperModel), onFinished = { send(it.text) })
+                    } else send(value.text)
                 },
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = Tokens.OnPrimary, strokeWidth = 2.5.dp)

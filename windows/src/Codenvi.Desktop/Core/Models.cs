@@ -8,13 +8,16 @@ public sealed class LocalProject
     public string Name { get; set; }
     public string FolderPath { get; set; }
     public string DevBranch { get; set; } = "codenvi-dev";
-    public string PermissionMode { get; set; } = "acceptEdits";
+    public string PermissionMode { get; set; } = "default";
     /// <summary>Space-separated Claude Code tool rules, e.g. "Read Edit Write Bash(npm test:*)".</summary>
-    public string AllowedTools { get; set; } = "Read Edit Write Glob Grep";
+    public string AllowedTools { get; set; } = "Read Edit Write Glob Grep Bash";
     public int MaxTurns { get; set; } = 40;
     public int TimeoutMinutes { get; set; } = 60;
-    public string? DefaultModel { get; set; }
-    public string? DefaultEffort { get; set; }
+    /// <summary>Claude model alias; null (projects saved before this was required) is treated as <see cref="FallbackModel"/>.</summary>
+    public string? DefaultModel { get; set; } = FallbackModel;
+    public string? DefaultEffort { get; set; } = FallbackEffort;
+    public const string FallbackModel = "sonnet";
+    public const string FallbackEffort = "medium";
     public int SortOrder { get; set; }
     public bool Paused { get; set; }
     /// <summary>Multi-line cmd.exe script the phone can start (one command per line). Never leaves the PC.</summary>

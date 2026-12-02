@@ -162,12 +162,25 @@ class Dictation(
     /** [latest] returns the field's current value, so text typed while the recording is transcribed is kept (record-first mode). */
     fun toggle(current: TextFieldValue, language: String?, update: (TextFieldValue) -> Unit, onError: (String) -> Unit,
                latest: (() -> TextFieldValue)? = null, model: WhisperModel = WhisperModel.BASE, onNeedModel: (WhisperModel) -> Unit = {}) {
-        if (recordFirst) { toggleRecorded(current, language, update, onError, latest, model, onNeedModel); return }
+        if (recordFirst) { toggleRecorded(current, language, update, onError, latest, model, onNeedModel, null); return }
         toggleLive(current, language, update, onError)
     }
 
+    /**
+     * Stops a running recording, transcribes it and hands the field's final value (typed text plus the transcript) to [onFinished],
+     * so Send can be pressed mid-recording without losing it. Not called when the transcription fails (the error is shown).
+     */
+    fun finish(current: TextFieldValue, language: String?, update: (TextFieldValue) -> Unit, onError: (String) -> Unit,
+               latest: () -> TextFieldValue, model: WhisperModel, onFinished: (TextFieldValue) -> Unit) {
+        if (recordFirst) { toggleRecorded(current, language, update, onError, latest, model, {}, onFinished); return }
+        // Live mode: partial results are already in the field; just stop listening.
+        speech.stop()
+        onFinished(latest())
+    }
+
     private fun toggleRecorded(current: TextFieldValue, language: String?, update: (TextFieldValue) -> Unit, onError: (String) -> Unit,
-                               latest: (() -> TextFieldValue)?, model: WhisperModel, onNeedModel: (WhisperModel) -> Unit) {
+                               latest: (() -> TextFieldValue)?, model: WhisperModel, onNeedModel: (WhisperModel) -> Unit,
+                               onFinished: ((TextFieldValue) -> Unit)?) {
         if (_transcribing.value) return // busy turning the last recording into text
         val useWhisper = whisper.available
         if (!recorder.recording.value) {
@@ -186,8 +199,13 @@ class Dictation(
                     if (myGeneration != generation) return@post // cancelled meanwhile
                     _transcribing.value = false
                     result.onSuccess { text ->
-                        if (text.isBlank()) onError("Didn't hear anything.")
-                        else update(insert(latest?.invoke() ?: current, text, moveCursor = true))
+                        if (text.isBlank()) {
+                            if (onFinished == null) onError("Didn't hear anything.") else onFinished(latest?.invoke() ?: current)
+                        } else {
+                            val v = insert(latest?.invoke() ?: current, text, moveCursor = true)
+                            update(v)
+                            onFinished?.invoke(v)
+                        }
                     }.onFailure { onError("Couldn't transcribe the recording: ${it.message ?: "unknown error"}") }
                 }
             }.also { it.isDaemon = true; it.start() }
@@ -197,11 +215,17 @@ class Dictation(
             val segments = Segmenter.split(pcm)
             main.post {
                 if (!_transcribing.value) return@post // cancelled meanwhile
-                if (segments.isEmpty()) { _transcribing.value = false; onError("Didn't hear anything."); return@post }
+                if (segments.isEmpty()) {
+                    _transcribing.value = false
+                    if (onFinished == null) onError("Didn't hear anything.") else onFinished(latest?.invoke() ?: current)
+                    return@post
+                }
                 transcriber.run(pcm, segments, language,
                     onDone = { text ->
                         _transcribing.value = false
-                        update(insert(latest?.invoke() ?: current, text, moveCursor = true))
+                        val v = insert(latest?.invoke() ?: current, text, moveCursor = true)
+                        update(v)
+                        onFinished?.invoke(v)
                     },
                     onFailed = { msg -> _transcribing.value = false; onError(msg) })
             }
